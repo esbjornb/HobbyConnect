@@ -1,0 +1,52 @@
+# Steg 1: hitta husvagnens Bluetooth-adress (MAC).
+#
+# iPhone visar inte riktiga MAC-adresser, därför används ESP32:n som skanner.
+# Flasha:  esphome run discovery.yaml
+# Läs:     esphome logs discovery.yaml
+# Leta efter en rad med namn som "MyHobby Data" eller "Hobby Connect",
+# eller en adress som börjar med DE:00:. Lägg adressen i secrets.yaml som
+# caravan_mac. Stäng gärna Hobby-appen på telefonen under tiden.
+
+esphome:
+  name: hobby-ble-discovery
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+esp32_ble_tracker:
+  scan_parameters:
+    interval: 320ms
+    window: 300ms
+    active: true
+  on_ble_advertise:
+    - then:
+        - lambda: |-
+            const std::string addr = x.address_str();
+            const std::string name = x.get_name();
+            const bool likely = addr.rfind("DE:00", 0) == 0 ||
+                                name.find("Hobby") != std::string::npos ||
+                                name.find("Fendt") != std::string::npos;
+            if (likely) {
+              ESP_LOGI("discovery", "TRÄFF  %s  RSSI %d dBm  namn '%s'",
+                       addr.c_str(), x.get_rssi(), name.c_str());
+            } else if (!name.empty()) {
+              ESP_LOGD("discovery", "%s  RSSI %d dBm  namn '%s'",
+                       addr.c_str(), x.get_rssi(), name.c_str());
+            }

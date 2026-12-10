@@ -1,0 +1,31 @@
+name: ESPHome build
+
+on:
+  push:
+    paths: ["esphome/**", ".github/workflows/esphome.yml"]
+  pull_request:
+    paths: ["esphome/**", ".github/workflows/esphome.yml"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [hobby-660kfu.yaml, discovery.yaml]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ESPHome
+        run: pip install esphome
+      - name: Dummy secrets
+        working-directory: esphome
+        run: |
+          cp secrets.example.yaml secrets.yaml
+          key=$(python3 -c "import secrets,base64;print(base64.b64encode(secrets.token_bytes(32)).decode())")
+          sed -i "s#BYT_MOT_32_BYTES_BASE64=#${key}#" secrets.yaml
+      - name: Compile
+        working-directory: esphome
+        run: esphome compile ${{ matrix.file }}

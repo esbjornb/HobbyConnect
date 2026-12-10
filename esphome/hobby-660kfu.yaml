@@ -1,0 +1,242 @@
+# ESP32-brygga för Hobby 660 KFU (2023) -> Home Assistant
+#
+# ESP32:n ansluter till husvagnens Toptron CI-BUS-modul över Bluetooth (BLE),
+# samma väg som Hobbys app använder, och exponerar ljus, värme, kyl och givare
+# till Home Assistant. Protokollkoden kommer från communitykomponenten
+# lukx/esphome-fendt-caravan (fäst på en känd commit nedan).
+#
+# Innan första flashningen:
+#   1. Kopiera secrets.example.yaml till secrets.yaml och fyll i värdena.
+#   2. Ta reda på husvagnens BLE-MAC med discovery.yaml (se README).
+#   3. Kör:  esphome run hobby-660kfu.yaml
+#
+# Obs: panelen tar troligen bara emot en BLE-anslutning åt gången. Medan
+# ESP32:n är ansluten kan iPhone-appen bli utelåst.
+
+substitutions:
+  name: hobby-caravan
+  friendly_name: Husvagn
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf   # rekommenderas av komponenten för stabil BLE
+
+logger:
+  level: DEBUG      # sänk till INFO när allt fungerar
+
+# Krypterad anslutning till Home Assistant
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Reservnät om husvagnens Wi-Fi saknas: anslut till "Husvagn Fallback"
+  # och ange Wi-Fi via webbsidan som öppnas.
+  ap:
+    ssid: "Husvagn Fallback"
+    password: !secret fallback_ap_password
+
+captive_portal:
+
+# Enkel webbsida på http://hobby-caravan.local för test utan Home Assistant
+web_server:
+  port: 80
+  auth:
+    username: admin
+    password: !secret web_password
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/lukx/esphome-fendt-caravan
+      ref: 25b08bc9d20b3409a00a23e61304e2a8717a95cb
+    components: [fendt_caravan]
+
+esp32_ble_tracker:
+
+ble_client:
+  - mac_address: !secret caravan_mac
+    id: caravan_ble
+    auto_connect: true
+
+fendt_caravan:
+  id: caravan
+  ble_client_id: caravan_ble
+
+button:
+  # Ber panelen skicka alla sina variabler. Använd vid första testet och läs
+  # loggen (esphome logs hobby-660kfu.yaml) för att se vilka ljuskretsar,
+  # värmare och kyl er vagn faktiskt har.
+  - platform: template
+    name: "Läs alla variabler"
+    icon: "mdi:bluetooth-audio"
+    entity_category: diagnostic
+    on_press:
+      - lambda: |-
+          id(caravan)->on_command_send("net-BT_VARS");
+  - platform: restart
+    name: "Starta om bryggan"
+    entity_category: diagnostic
+
+# ---------------------------------------------------------------------------
+# Enheter (hubbar) och givare
+# ---------------------------------------------------------------------------
+sensor:
+  - platform: fendt_caravan
+    type: mcu_device
+    id: hub_mcu
+    parent_id: caravan
+
+  - platform: fendt_caravan
+    type: lighting_device
+    id: hub_lighting
+    parent_id: caravan
+
+  - platform: fendt_caravan
+    type: truma_heater_device
+    id: hub_truma
+    parent_id: caravan
+
+  - platform: fendt_caravan
+    type: fridge_device
+    id: hub_fridge
+    parent_id: caravan
+
+  - platform: fendt_caravan
+    type: temp_in
+    id: temp_in
+    name: "Innetemperatur"
+    parent_id: hub_mcu
+
+  - platform: fendt_caravan
+    type: temp_out
+    name: "Utetemperatur"
+    parent_id: hub_mcu
+
+  - platform: fendt_caravan
+    type: water_level
+    name: "Färskvatten"
+    parent_id: hub_mcu
+
+  - platform: wifi_signal
+    name: "Wi-Fi-signal"
+    update_interval: 60s
+    entity_category: diagnostic
+
+binary_sensor:
+  - platform: fendt_caravan
+    type: shore_power
+    name: "230 V ansluten"
+    parent_id: hub_mcu
+
+  - platform: fendt_caravan
+    type: truma_available
+    name: "Truma tillgänglig"
+    parent_id: hub_truma
+
+  - platform: fendt_caravan
+    type: fridge_available
+    name: "Kyl tillgänglig"
+    parent_id: hub_fridge
+
+  - platform: status
+    name: "Brygga online"
+
+text_sensor:
+  - platform: fendt_caravan
+    type: software_version
+    name: "Panelens mjukvaruversion"
+    parent_id: hub_mcu
+
+# ---------------------------------------------------------------------------
+# Styrning
+# ---------------------------------------------------------------------------
+switch:
+  - platform: fendt_caravan
+    type: main_switch
+    name: "Huvudbrytare 12 V"
+    parent_id: hub_mcu
+
+  - platform: fendt_caravan
+    type: all_lights
+    name: "Alla lampor"
+    parent_id: hub_mcu
+
+  - platform: fendt_caravan
+    type: fridge
+    name: "Kyl"
+    parent_id: hub_fridge
+
+select:
+  - platform: fendt_caravan
+    type: fridge_source
+    name: "Kyl energikälla"
+    parent_id: hub_fridge
+
+  - platform: fendt_caravan
+    type: fridge_temp
+    name: "Kyl nivå"
+    parent_id: hub_fridge
+
+climate:
+  - platform: fendt_caravan
+    type: truma_climate
+    name: "Värme"
+    parent_id: hub_truma
+    sensor: temp_in
+
+water_heater:
+  - platform: fendt_caravan
+    type: truma_water_heater
+    name: "Varmvatten"
+    parent_id: hub_truma
+
+# Ljuskretsarna skiljer sig mellan modeller och årgångar, och namnen stämmer
+# inte alltid med vilken lampa som tänds. Börja med dessa fyra, tryck på
+# "Läs alla variabler" och lägg till/ta bort efter vad loggen visar
+# (rader som börjar med "Notified value: LIGHT_").
+light:
+  - platform: fendt_caravan
+    type: light_aussen
+    name: "Ljus ute (markis)"
+    parent_id: hub_lighting
+
+  - platform: fendt_caravan
+    type: light_kueche
+    name: "Ljus kök"
+    parent_id: hub_lighting
+
+  - platform: fendt_caravan
+    type: light_wasch
+    name: "Ljus badrum"
+    parent_id: hub_lighting
+
+  - platform: fendt_caravan
+    type: light_dim_decken
+    name: "Taklampa (dimbar)"
+    parent_id: hub_lighting
+
+  # Avkommentera om de finns i loggen:
+  # - platform: fendt_caravan
+  #   type: light_dusche
+  #   name: "Ljus dusch/toalett"
+  #   parent_id: hub_lighting
+  # - platform: fendt_caravan
+  #   type: light_bett_sw
+  #   name: "Ljus säng"
+  #   parent_id: hub_lighting
+  # - platform: fendt_caravan
+  #   type: light_dim1
+  #   name: "Dimmer 1"
+  #   parent_id: hub_lighting
