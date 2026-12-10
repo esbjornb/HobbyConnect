@@ -1,6 +1,7 @@
 name: ESPHome build
 
 on:
+  workflow_dispatch:
   push:
     paths: ["esphome/**", ".github/workflows/esphome.yml"]
   pull_request:
