@@ -11,16 +11,19 @@ Protokollet hanteras av communitykomponenten
 ## Det här behövs
 
 - Ett ESP32-S3-kort, t.ex. ESP32-S3-DevKitC-1 (ca 150 kr), och en USB-kabel.
-- En dator med [ESPHome](https://esphome.io/guides/installing_esphome/) (`pip install esphome`).
+- En dator med [ESPHome Device Builder](https://desktop.esphome.io). Appen har Python inbyggt,
+  så inget annat behöver installeras. Kommandoraden (`pip install esphome`, Python 3.12+) går också bra.
 - Wi-Fi i husvagnen (senare 4G-routern) eller telefonens surfzon för första testet.
 
 ## Kom igång
 
-1. **Hemligheter.** `cd esphome && cp secrets.example.yaml secrets.yaml` och fyll i Wi-Fi och lösenord.
-   Generera API-nyckeln med kommandot som står i filen. `secrets.yaml` checkas aldrig in.
-2. **Hitta husvagnens adress.** Anslut ESP32:n med USB nära husvagnen och kör
-   `esphome run discovery.yaml`. Loggen visar en rad som börjar med `TRÄFF`, till exempel
-   `DE:00:24:50:64:61 ... 'MyHobby Data'`. Skriv in adressen som `caravan_mac` i `secrets.yaml`.
+1. **Hitta husvagnens adress.** Importera `esphome/discovery.yaml` i Device Builder (*Create device* →
+   *Import from file*) och installera via USB. Filen behöver varken Wi-Fi eller lösenord. Öppna *Logs*
+   nära husvagnen. Raden som börjar med `TRÄFF` innehåller adressen, till exempel
+   `DE:00:24:50:64:61 ... 'MyHobby Data'`.
+2. **Hemligheter.** Kopiera `secrets.example.yaml` till `secrets.yaml` och fyll i Wi-Fi, lösenord och
+   adressen som `caravan_mac`. Generera API-nyckeln med kommandot som står i filen.
+   `secrets.yaml` checkas aldrig in.
 3. **Flasha bryggan.** Stäng Hobby-appen på telefonen och kör `esphome run hobby-660kfu.yaml`.
    I loggen ska du se `Notified value: ...` när panelen svarar.
 4. **Testa utan Home Assistant.** Öppna `http://hobby-caravan.local` (eller ESP32:ns IP-adress)
