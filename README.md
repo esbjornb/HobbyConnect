@@ -30,6 +30,16 @@ Protokollet hanteras av communitykomponenten
 6. **Home Assistant.** När Home Assistant finns på plats hittas enheten automatiskt.
    Ange API-nyckeln från `secrets.yaml` när den läggs till.
 
+## Heartbeat-lysdiod
+
+Kortets inbyggda RGB-lysdiod blinkar långsamt grönt (cirka fyra sekunder per blink) så länge bryggan
+är ansluten till manöverpanelen via Bluetooth. Den är släckt när anslutningen saknas.
+Blinkningen visar att Bluetooth-länken är uppe, inte att panelen har godkänt handskakningen.
+
+Lysdioden sitter på GPIO48 eller GPIO38 beroende på kortversion, och båda styrs. Sitter den på ett
+annat stift ändrar du `heartbeat_pin_a` i `hobby-660kfu.yaml`. På vissa kortkopior måste en
+lödbygel märkt `RGB` slutas innan lysdioden fungerar.
+
 ## Kända begränsningar
 
 - Panelen tar troligen bara emot en Bluetooth-anslutning åt gången, så Hobby-appen kan bli utelåst
