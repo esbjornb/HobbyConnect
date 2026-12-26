@@ -231,14 +231,13 @@ water_heater:
 # (rader som börjar med "Notified value: LIGHT_").
 light:
   # Heartbeat-lysdioden, styrs av "interval" ovan och visas inte i Home Assistant
-  - &heartbeat_led
-    platform: esp32_rmt_led_strip
+  - platform: esp32_rmt_led_strip
     id: heartbeat_a
     internal: true
     pin: ${heartbeat_pin_a}
     num_leds: 1
     chipset: WS2812
-    rgb_order: GRB
+    channel_colors: GRB
     rmt_symbols: 48   # ett minnesblock var, så att båda utgångarna får plats
     restore_mode: ALWAYS_OFF
     effects:
@@ -249,9 +248,22 @@ light:
           update_interval: 2s
           min_brightness: 1%    # i praktiken släckt
           max_brightness: 50%
-  - <<: *heartbeat_led
+  - platform: esp32_rmt_led_strip
     id: heartbeat_b
+    internal: true
     pin: ${heartbeat_pin_b}
+    num_leds: 1
+    chipset: WS2812
+    channel_colors: GRB
+    rmt_symbols: 48
+    restore_mode: ALWAYS_OFF
+    effects:
+      - pulse:
+          name: "Heartbeat"
+          transition_length: 1s
+          update_interval: 2s
+          min_brightness: 1%
+          max_brightness: 50%
 
   - platform: fendt_caravan
     type: light_aussen
