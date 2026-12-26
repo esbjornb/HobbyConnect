@@ -16,6 +16,10 @@
 substitutions:
   name: hobby-caravan
   friendly_name: Husvagn
+  # Kortets inbyggda RGB-lysdiod sitter på GPIO48 eller GPIO38 beroende på
+  # kortversion. Båda styrs, så att heartbeat fungerar oavsett version.
+  heartbeat_pin_a: GPIO48
+  heartbeat_pin_b: GPIO38
 
 esphome:
   name: ${name}
@@ -73,6 +77,25 @@ ble_client:
 fendt_caravan:
   id: caravan
   ble_client_id: caravan_ble
+
+# Heartbeat: lysdioden blinkar långsamt så länge Bluetooth-anslutningen till
+# manöverpanelen är uppe och är släckt annars. Läget läses av varje sekund i
+# stället för via on_disconnect, som inte utlöses vid alla sorters avbrott.
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          const bool connected = id(caravan_ble).connected();
+          for (auto *led : {id(heartbeat_a), id(heartbeat_b)}) {
+            if (led->remote_values.is_on() == connected)
+              continue;
+            auto call = connected ? led->turn_on() : led->turn_off();
+            if (connected) {
+              call.set_rgb(0.0f, 1.0f, 0.0f);
+              call.set_effect("Heartbeat");
+            }
+            call.perform();
+          }
 
 button:
   # Ber panelen skicka alla sina variabler. Använd vid första testet och läs
@@ -207,6 +230,29 @@ water_heater:
 # "Läs alla variabler" och lägg till/ta bort efter vad loggen visar
 # (rader som börjar med "Notified value: LIGHT_").
 light:
+  # Heartbeat-lysdioden, styrs av "interval" ovan och visas inte i Home Assistant
+  - &heartbeat_led
+    platform: esp32_rmt_led_strip
+    id: heartbeat_a
+    internal: true
+    pin: ${heartbeat_pin_a}
+    num_leds: 1
+    chipset: WS2812
+    rgb_order: GRB
+    rmt_symbols: 48   # ett minnesblock var, så att båda utgångarna får plats
+    restore_mode: ALWAYS_OFF
+    effects:
+      - pulse:
+          name: "Heartbeat"
+          # Tonar upp 1 s, väntar 1 s, tonar ner 1 s, väntar 1 s
+          transition_length: 1s
+          update_interval: 2s
+          min_brightness: 1%    # i praktiken släckt
+          max_brightness: 50%
+  - <<: *heartbeat_led
+    id: heartbeat_b
+    pin: ${heartbeat_pin_b}
+
   - platform: fendt_caravan
     type: light_aussen
     name: "Ljus ute (markis)"
