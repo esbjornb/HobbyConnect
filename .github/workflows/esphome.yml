@@ -30,3 +30,12 @@ jobs:
       - name: Compile
         working-directory: esphome
         run: esphome compile ${{ matrix.file }}
+      # Bara skanningen: den innehåller inga hemligheter och kan läggas in via web.esphome.io.
+      - name: Upload ready-to-flash discovery firmware
+        if: matrix.file == 'discovery.yaml'
+        uses: actions/upload-artifact@v4
+        with:
+          name: discovery-esp32-s3
+          path: esphome/.esphome/build/hobby-ble-discovery/**/firmware.factory.bin
+          include-hidden-files: true
+          if-no-files-found: error
